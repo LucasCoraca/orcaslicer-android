@@ -101,6 +101,8 @@ class AppState(ctx: Context) {
     /** the Assembly view (Plater assemble_view) and its selection mode (Object / Part) */
     var assembleView by mutableStateOf(false)
     var assemblePartMode by mutableStateOf(false)
+    /** touch stand-in for Ctrl+click: taps on objects (3D view and object list) add to / remove from the selection */
+    var multiSelect by mutableStateOf(false)
     fun setAssembleView(on: Boolean) = call("assemble.set", jobj("view" to on)) {
         gizmo = null; assembleView = on; redraw()
     }

@@ -100,13 +100,15 @@ private fun ObjectRows(app: AppState, i: Int, o: JSONObject, selected: List<JSON
     val key = "obj$i"
     val open = expanded[key] ?: true
     val isSel = selected.any { it.optInt("obj") == i && it.optInt("vol") < 0 }
-    fun select(inst: Int = -1, vol: Int = -1, layer: JSONObject? = null) {
+    fun select(inst: Int = -1, vol: Int = -1, layer: JSONObject? = null, toggle: Boolean = false) {
         app.layerItem = layer
-        app.projectCall("selection.set", jobj("items" to JSONArray().put(jobj("obj" to i, "inst" to inst, "vol" to vol))))
+        // multi-select mode toggles whole objects (Ctrl+click in ObjectList); parts and instances still select alone
+        val add = toggle && app.multiSelect && inst < 0 && vol < 0
+        app.projectCall("selection.set", jobj("items" to JSONArray().put(jobj("obj" to i, "inst" to inst, "vol" to vol)), "add" to add))
     }
     val warning = o.optInt("open_edges") > 0 || o.optInt("repaired_errors") > 0
     TreeRow(1, open, hasChildren, o.optString("name"), if (warning) "obj_warning" else if (o.optBoolean("cut")) "cut_" else null, isSel,
-        onToggle = { expanded[key] = !open }, onClick = { select() }, onLongClick = { if (!isSel) select(); openMenu() }) {
+        onToggle = { expanded[key] = !open }, onClick = { select(toggle = true) }, onLongClick = { if (!isSel) select(toggle = true); openMenu() }) {
         PrintableCell(o.optBoolean("printable", true) && (0 until insts.length()).all { insts.getJSONObject(it).optBoolean("printable", true) }) {
             select(); runMenu(app, "printable")
         }

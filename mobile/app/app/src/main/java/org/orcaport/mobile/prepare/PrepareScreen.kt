@@ -147,7 +147,7 @@ private fun Canvas(app: AppState, modifier: Modifier, preview: Boolean, collapse
                         items.put(jobj("obj" to hit.getInt("obj"), "inst" to hit.optInt("inst", 0), "vol" to hit.getInt("vol")))
                     else if (hit.optBoolean("hit")) items.put(jobj("obj" to hit.getInt("obj"), "inst" to -1, "vol" to -1))
                     else if (p >= 0 && p != app.project.optInt("current_plate")) app.projectCall("plate.select", jobj("plate" to p))
-                    app.projectCall("selection.set", jobj("items" to items, "add" to add))
+                    app.projectCall("selection.set", jobj("items" to items, "add" to (add || app.multiSelect)))
                 }
                 override fun onDoubleTap(hit: JSONObject) {
                     Native.vpZoomTo(if (hit.optBoolean("hit")) "selection" else "plate"); app.redraw()
@@ -177,7 +177,7 @@ private fun Canvas(app: AppState, modifier: Modifier, preview: Boolean, collapse
                     if (hit.optBoolean("hit")) {
                         val sel = app.project.optJSONArray("selection")
                         val already = sel != null && (0 until sel.length()).any { sel.getJSONObject(it).optInt("obj") == hit.getInt("obj") }
-                        if (!already) app.projectCall("selection.set", jobj("items" to JSONArray().put(jobj("obj" to hit.getInt("obj"), "inst" to -1, "vol" to -1))))
+                        if (!already) app.projectCall("selection.set", jobj("items" to JSONArray().put(jobj("obj" to hit.getInt("obj"), "inst" to -1, "vol" to -1)), "add" to app.multiSelect))
                     } else app.projectCall("selection.set", jobj("items" to JSONArray()))
                     // GLCanvas3D right click: the menu for the (new) selection, at the finger
                     app.scope.launch { kotlinx.coroutines.delay(150); menu = JSONObject(hit.toString()).put("x", x).put("y", y) }
@@ -293,7 +293,7 @@ private fun MainToolbar(app: AppState, modifier: Modifier) {
     val c = desk()
     // GLCanvas3D::_check_and_update_toolbar_icon_scale: the icons shrink so the whole toolbar fits the canvas width
     BoxWithConstraints(modifier) {
-    val icons = 24
+    val icons = 25
     val fit = (maxWidth - 8.dp - 8.dp * 3) / icons
     toolSize = fit.coerceIn(28.dp, 44.dp)
     Row(Modifier.clip(RoundedCornerShape(6.dp)).background(c.panel.copy(alpha = 0.95f)).horizontalScroll(rememberScrollState()).padding(horizontal = 4.dp, vertical = 2.dp),
@@ -302,6 +302,7 @@ private fun MainToolbar(app: AppState, modifier: Modifier) {
         ToolIcon("toolbar_add_plate", "Add plate") { app.projectCall("plate.add") }
         ToolIcon("toolbar_orient", "Auto orient") { app.projectCall("orient") }
         ToolIcon("toolbar_arrange", "Arrange all objects") { app.projectCall("arrange") }
+        ToolIcon(if (app.multiSelect) "check_on" else "check_off", "Select multiple objects", selected = app.multiSelect) { app.multiSelect = !app.multiSelect }
         Separator()
         ToolIcon("instance_add", "Add instance", hasSel) { app.projectCall("objects.instances", jobj("delta" to 1)) }
         ToolIcon("instance_remove", "Remove instance", hasSel) { app.projectCall("objects.instances", jobj("delta" to -1)) }
