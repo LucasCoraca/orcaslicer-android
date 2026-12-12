@@ -1286,7 +1286,7 @@ bool Viewport::draw()
     Eigen::Matrix4f view = cam.view().cast<float>(), proj = cam.projection(std::max(1.0, cam.distance * 0.01), far_z).cast<float>();
     Eigen::Matrix4f vp = proj * view;
     glEnable(GL_DEPTH_TEST);
-    if (m_preview) Preview::get().update();
+    const bool preview_waits = m_preview && !Preview::get().update();
     update_clipping_plane();
     if (m_preview) {   // before the shadow pass, so the cut away part casts no shadow
         Vec3d n;
@@ -1329,7 +1329,7 @@ bool Viewport::draw()
     }
     purge_meshes();
     m_dirty = false;
-    return animate || benchmark || zoom_to_bed || m_zoom_to_bed || m_bed_stale;
+    return animate || benchmark || zoom_to_bed || m_zoom_to_bed || m_bed_stale || preview_waits;
 }
 
 // Plater::priv::set_current_panel(assemble_view): the Assembly view keeps its own camera; the first visit zooms to the volumes

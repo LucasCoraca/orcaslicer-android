@@ -114,11 +114,17 @@ void Preview::load()
     Host::event("preview", info());
 }
 
-void Preview::update()
+bool Preview::update()
 {
+    // load() reads the config under the core lock. Commands hold the core lock while they take this preview's lock
+    // (preview.gcode_lines) or the result lock, so the core lock comes first here too, or the two threads deadlock.
+    // Like Viewport::snapshot, the GL thread does not wait for a busy engine: the load is retried on the next frame.
+    std::unique_lock<std::recursive_mutex> core_lock(Core::get().mutex, std::defer_lock);
+    const bool load_now = m_pending && core_lock.try_lock();
     std::lock_guard<std::mutex> l(m_mutex);
-    if (!m_viewer) return;
-    if (m_pending.exchange(false)) {
+    if (!m_viewer) return true;
+    if (m_pending && !load_now) return false;
+    if (load_now && m_pending.exchange(false)) {
         try { load(); } catch (const std::exception &ex) { __android_log_print(ANDROID_LOG_ERROR, "orcacore", "preview load: %s", ex.what()); }
     }
     if (m_pending_set.is_array() && !m_pending_set.empty()) {
@@ -127,6 +133,7 @@ void Preview::update()
         for (auto &a : list) apply(a);
         Host::event("preview", info());
     }
+    return true;
 }
 
 // GLCanvas3D::_render_shadows' toolpath casters: the paths' box cut at the top shown layer, and

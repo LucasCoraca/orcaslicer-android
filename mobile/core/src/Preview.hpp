@@ -24,7 +24,7 @@ public:
     // GL thread: (re)load when the result changed, then draw. true: needs another frame
     bool render(const Eigen::Matrix4f &view, const Eigen::Matrix4f &proj);
     // GL thread: the pending result / changes, loaded before the frame draws anything
-    void update();
+    bool update();   // false: a pending load waits for the engine, draw another frame
     // Realistic View: the toolpaths as shadow casters (their box up to the top shown layer, and what changes them)
     bool shadow_casters(Slic3r::BoundingBoxf3 &bb, size_t &signature);
     // SequentialView::Marker: where the tool is once the moves slider has left the end (m_show_marker, kept until the
