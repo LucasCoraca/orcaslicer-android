@@ -712,6 +712,10 @@ void Viewport::draw_bed(const Eigen::Matrix4f &view, const Eigen::Matrix4f &proj
         m_current_plate_box = BoundingBoxf3(Vec3d(box.min.x() + origins[current].x(), box.min.y() + origins[current].y(), -1e10),
                                             Vec3d(box.max.x() + origins[current].x(), box.max.y() + origins[current].y(), 1e10));
     const bool dark = dark_mode();
+    // GLCanvas3D::_render_bed / _render_platelist(bottom = !camera.is_looking_downward()): seen from below, the bed model,
+    // the plate fill, logo, exclude and IDEX areas are skipped (Bed3D::render_system/render_default, PartPlate::render),
+    // so the objects show through; only the grid (LINE_BOTTOM_COLOR) and the icons are drawn.
+    const bool bottom = m_cam.elevation <= 0.;
     // Bed3D::DEFAULT_MODEL_COLOR(_DARK); the flat fill is 0.8x darker (Bed3D::render_default)
     const float model_col[4] = {dark ? 0.255f : 0.3255f, dark ? 0.255f : 0.337f, dark ? 0.283f : 0.337f, 1.f};
     const ColorRGBA fill_col(model_col[0] * 0.8f, model_col[1] * 0.8f, model_col[2] * 0.8f, 1.f);
@@ -746,7 +750,8 @@ void Viewport::draw_bed(const Eigen::Matrix4f &view, const Eigen::Matrix4f &proj
         Eigen::Matrix4f t = Eigen::Matrix4f::Identity();
         t(0, 3) = float(o.x()); t(1, 3) = float(o.y());
         // bed: the printer's model (Bed3D::render_model) or the flat outline (render_default)
-        if (m_bed_model) {
+        if (bottom) {
+        } else if (m_bed_model) {
             Eigen::Matrix4f m = t;
             m(0, 3) += float(box.center().x()); m(1, 3) += float(box.center().y()); m(2, 3) = -0.41f - 0.03f;
             if (m_bed_model_bbl && shape.size() > 2) { m(0, 3) -= float(shape[2].x() / 2.0); m(1, 3) -= float(shape[2].y() / 2.0); }
@@ -765,7 +770,7 @@ void Viewport::draw_bed(const Eigen::Matrix4f &view, const Eigen::Matrix4f &proj
             glDepthMask(GL_TRUE);
         }
         // the logo texture over the printable area (PartPlate::render_logo)
-        if (m_bed_texture) {
+        if (m_bed_texture && !bottom) {
             float x0 = float(box.min.x() + o.x()), x1 = float(box.max.x() + o.x()), y0 = float(box.min.y() + o.y()), y1 = float(box.max.y() + o.y());
             float q[] = {x0, y0, -0.02f, 0, 1, 0, x1, y0, -0.02f, 1, 1, 0, x1, y1, -0.02f, 1, 0, 0,
                          x0, y0, -0.02f, 0, 1, 0, x1, y1, -0.02f, 1, 0, 0, x0, y1, -0.02f, 0, 0, 0};
@@ -790,7 +795,7 @@ void Viewport::draw_bed(const Eigen::Matrix4f &view, const Eigen::Matrix4f &proj
         // PartPlate::render_imex_zones: the copy / mirror zones, danger strips and margin bands, under the grid
         {
             std::lock_guard<std::mutex> il(m_imex_mutex);
-            if (i < m_imex.size()) {
+            if (i < m_imex.size() && !bottom) {
                 glDepthMask(GL_FALSE);
                 for (auto &[tri, col] : m_imex[i].fills) {
                     std::vector<float> t = tri;
@@ -836,7 +841,8 @@ void Viewport::draw_bed(const Eigen::Matrix4f &view, const Eigen::Matrix4f &proj
             }
         }
         glDepthMask(GL_TRUE);
-        const ColorRGBA &lc = int(i) == current ? line_sel : line_col;
+        static const ColorRGBA line_bottom(0.8f, 0.8f, 0.8f, 0.4f);   // PartPlate::LINE_BOTTOM_COLOR
+        const ColorRGBA &lc = bottom ? line_bottom : int(i) == current ? line_sel : line_col;
         if (m_show_gridlines) {   // GUI_App::show_plate_gridlines
             draw_flat(lines(thin), GL_LINES, vp, lc, 1.f);
             draw_flat(lines(bold), GL_LINES, vp, lc, 2.f);
@@ -844,7 +850,7 @@ void Viewport::draw_bed(const Eigen::Matrix4f &view, const Eigen::Matrix4f &proj
         std::vector<float> edge;
         for (auto &a : shape) edge.insert(edge.end(), {float(a.x() + o.x()), float(a.y() + o.y()), -0.01f});
         draw_flat(edge, GL_LINE_LOOP, vp, lc, 2.f);
-        if (exclude.size() >= 3) {
+        if (exclude.size() >= 3 && !bottom) {
             std::vector<float> ex;
             Vec2d ec(0, 0);
             for (auto &a : exclude) ec += a;
