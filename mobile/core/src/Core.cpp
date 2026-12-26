@@ -180,6 +180,11 @@ json Core::init(const std::string &resources, const std::string &data, const std
     fs::create_directories(fs::path(data) / "tmp");
     set_temporary_dir((fs::path(data) / "tmp").string());
     fs::create_directories(fs::path(data) / "log");
+    // Android gives the app no usable home: Python plugins expanding "~" landed in /data (Permission denied on
+    // ~/Downloads, #18). Home is the data folder, which the "Orca Slicer" files root shows, so downloads can be found.
+    fs::create_directories(fs::path(data) / "Downloads");
+    ::setenv("HOME", data.c_str(), 1);
+    ::setenv("TMPDIR", (fs::path(data) / "tmp").string().c_str(), 1);
     set_log_path_and_level("debug", 3);
     build_ca_bundle(fs::path(data) / "cacert.pem");
 
@@ -203,6 +208,9 @@ json Core::init(const std::string &resources, const std::string &data, const std
         lang = lang.substr(0, lang.find('_'));
     if (!lang.empty() && lang != "en")
         load_catalog(resources + "/i18n/" + lang + "/OrcaSlicer_" + lang + ".po", lang);
+    // GUI_App: the default download folder is the user's Downloads (empty here, nothing would pick it)
+    if (app_config->get("download_path").empty())
+        app_config->set("download_path", (fs::path(data) / "Downloads").string());
     // the mobile app opens with the orthographic camera; the user's later choice (View menu) is kept in Orca's own key
     if (app_config->get("mobile_camera_default").empty()) {
         app_config->set_bool("use_perspective_camera", false);
