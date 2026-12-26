@@ -23,6 +23,16 @@
 > **Unofficial community port, preview quality.** This project is not affiliated with or endorsed by the OrcaSlicer team.
 > Upstream OrcaSlicer lives at [OrcaSlicer/OrcaSlicer](https://github.com/OrcaSlicer/OrcaSlicer).
 
+> [!NOTE]
+> **Development is paused for a while.**
+> I was recently in a serious traffic accident and I'm now recovering. Updates and replies to issues will be slower than usual for some time.
+>
+> The project is not abandoned, and I plan to come back to it as soon as I can. Please keep reporting bugs and sharing ideas in the issues. I'll read everything when I'm back.
+>
+> Thank you for your patience and support.
+>
+> Lucas, December 2026
+
 ## What this is
 
 This is not a "mobile companion" with a subset of features. It is built from OrcaSlicer's own source code:
