@@ -369,7 +369,15 @@ static json guide_open(const json &a)
                              : page == "filament_only" ? "23" : page == "models_only" ? "24" : "21";
     std::string url = file_url(fs::path(resources_dir()) / "web/guide/0/index.html") + "?target=" + target;
     if (!current_language().empty()) url += "&lang=" + current_language();
-    return {{"url", url}, {"script", "window.ORCA_UI_STRINGS = " + guide_strings().dump(-1, ' ', false, json::error_handler_t::ignore) + ";"}};
+    // The last page ("Proprietary Plugins") only offers the Bambu network plug-in, which has no Android build (#17):
+    // the Stealth Mode page before it finishes the wizard instead of going there.
+    static const char *skip_plugin_page =
+        "document.addEventListener('DOMContentLoaded',function(){"
+        "if(location.pathname.indexOf('/guide/4orca/')<0)return;"
+        "window.GotoNetPluginPage=function(){SendStealthModeCheck();FinishGuide();};"
+        "var b=document.getElementById('GotoNetPluginBtn');"
+        "if(b){b.setAttribute('data-i18n','finish');b.textContent=(window.ORCA_UI_STRINGS||{}).finish||'Finish';}});";
+    return {{"url", url}, {"script", "window.ORCA_UI_STRINGS = " + guide_strings().dump(-1, ' ', false, json::error_handler_t::ignore) + ";" + skip_plugin_page}};
 }
 
 // GuideFrame::OnScriptMessage

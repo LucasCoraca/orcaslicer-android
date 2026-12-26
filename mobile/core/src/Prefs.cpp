@@ -31,7 +31,8 @@ namespace {
 const std::set<std::string> hidden_keys = {"single_instance", "show_splash_screen", "window_buttons_on_left", "camera_navigation_style",
                                            "enable_speed_dial", "speed_dial_recent_count",
                                            "opengl_antialiasing_samples", "opengl_fxaa_enabled", "opengl_fps_cap", "opengl_show_render_timings",
-                                           "use_encrypted_token_file", "enable_multi_machine"};
+                                           "use_encrypted_token_file", "enable_multi_machine",
+                                           "installed_networking"};   // the Bambu network plug-in has no Android build (#17)
 const std::set<std::string> hidden_vars = {"item_downloads"};
 const std::set<std::string> hidden_kinds = {"link_association", "network_plugin_version", "bambu_cloud", "region"};
 
@@ -40,6 +41,14 @@ json tr(const json &v)
     if (v.is_object() && v.contains("tr")) {
         std::string s = Slic3r::GUI::I18N::translate_utf8(v["tr"].get<std::string>().c_str());
         if (v.value("dots", false)) s += "...";
+        return s;
+    }
+    if (v.is_object() && v.contains("expr")) {   // a button label the generator left as source: _L("Test") + " " + dots
+        const std::string e = v["expr"].get<std::string>();
+        const size_t a = e.find("_L(\""), b = a == std::string::npos ? a : e.find("\")", a + 4);
+        if (b == std::string::npos) return v;    // not a label (min/max constants)
+        std::string s = Slic3r::GUI::I18N::translate_utf8(e.substr(a + 4, b - a - 4).c_str());
+        if (e.find("dots") != std::string::npos) s += "...";
         return s;
     }
     if (v.is_object() && v.contains("concat")) {
