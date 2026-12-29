@@ -33,7 +33,9 @@ public:
     // GCodeViewer::set_clipping_plane: the section view; cuts away where dot(plane, (x, y, z, 1)) < 0
     void set_clipping_plane(const std::array<float, 4> &plane);
     void render_shadow_casters(const Eigen::Matrix4f &light_view, const Eigen::Matrix4f &light_proj, const Slic3r::Vec3d &eye);
-    void result_changed(int plate) { m_pending = true; m_plate = plate; }
+    // a plate's toolpaths changed: reload if it is the one shown. The shown plate stays the one the app selected
+    // (show_plate), so "Slice all" does not leave the preview on the last sliced plate (#25); load() skips an unchanged result.
+    void result_changed(int) { m_pending = true; }
     // GCodeViewer::get_layers_z_range: the shown layer ids (GL thread)
     std::array<size_t, 2> layers_view_range() const;
     void show_plate(int plate) { if (plate != m_plate) { m_plate = plate; m_pending = true; } }

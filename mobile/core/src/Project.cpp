@@ -200,6 +200,7 @@ static json load_gcode(const std::string &path, const std::string &name)
     }
     p.plates[0].slice_valid = true;
     core.invalidate_full_config();
+    Preview::get().show_plate(0);   // the G-code fills plate 0
     Preview::get().result_changed(0);
     json st;
     if (ps->result.moves.empty()) {
