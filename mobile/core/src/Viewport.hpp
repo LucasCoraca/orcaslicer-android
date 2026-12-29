@@ -130,6 +130,7 @@ private:
     Slic3r::Vec2f             m_box_size{0, 0};
     std::atomic<bool>         m_show_toolhead_boxes{true};
     void draw_tool_markers(const Eigen::Matrix4f &view, const Eigen::Matrix4f &proj);
+    void draw_shells(const Eigen::Matrix4f &view, const Eigen::Matrix4f &proj);
     void draw_volumes(const Eigen::Matrix4f &view, const Eigen::Matrix4f &proj);
     void draw_shadows(const Eigen::Matrix4f &view, const Eigen::Matrix4f &proj);
     void update_clipping_plane();

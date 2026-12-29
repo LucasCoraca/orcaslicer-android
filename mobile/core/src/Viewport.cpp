@@ -953,6 +953,62 @@ void Viewport::draw_shadows(const Eigen::Matrix4f &view, const Eigen::Matrix4f &
     rv.draw_plate_shadow(m_plate_mask, view, proj);
 }
 
+// GCodeViewer::load_shells / render_shells: the plate's objects as see-through shells over the toolpaths, the printable
+// instances' model parts in their own colours (force_native_color), half transparent while the plate has no toolpaths and
+// at 0.2 once they are loaded (GUI_Preview: "keep shell preview on but make it more transparent", set_shell_transparence),
+// drawn with gouraud_light and emission 0.1 without writing depth, farthest first (GLVolumeCollection::render Transparent)
+void Viewport::draw_shells(const Eigen::Matrix4f &view, const Eigen::Matrix4f &proj)
+{
+    std::vector<RenderVolume> vols;
+    unsigned revision;
+    {
+        std::lock_guard<std::mutex> l(m_scene_mutex);
+        vols = m_volumes;
+        revision = m_volumes_revision;
+    }
+    const BoundingBoxf3 plate = m_current_plate_box;   // the preview shows the current plate (show_plate)
+    std::vector<std::pair<float, const RenderVolume *>> order;
+    for (const RenderVolume &r : vols) {
+        if (!r.model_part || !r.printable || r.wipe_tower) continue;   // modifiers removed, only printable instances
+        const Vec3d c = r.bbox.center();
+        if (c.x() < plate.min.x() || c.x() > plate.max.x() || c.y() < plate.min.y() || c.y() > plate.max.y()) continue;
+        order.push_back({(view * Eigen::Vector4f(float(c.x()), float(c.y()), float(c.z()), 1.f)).z(), &r});
+    }
+    if (order.empty()) return;
+    GLuint prog = orca_program("gouraud_light");
+    if (!prog) return;
+    std::sort(order.begin(), order.end(), [](const auto &a, const auto &b) { return a.first < b.first; });
+    const float alpha = Preview::get().has_data() ? 0.2f : 0.5f;
+    glUseProgram(prog);
+    glUniformMatrix4fv(glGetUniformLocation(prog, "projection_matrix"), 1, GL_FALSE, proj.data());
+    glUniform1f(glGetUniformLocation(prog, "emission_factor"), 0.1f);
+    const GLint u_vm = glGetUniformLocation(prog, "view_model_matrix"), u_n = glGetUniformLocation(prog, "view_normal_matrix"),
+                u_c = glGetUniformLocation(prog, "uniform_color");
+    glEnable(GL_DEPTH_TEST);
+    glDepthMask(GL_FALSE);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glDisable(GL_CULL_FACE);
+    for (const auto &[z, r] : order) {
+        upload_mesh(r->mesh);
+        auto it = g_meshes.find(r->mesh.get());
+        if (it == g_meshes.end()) continue;
+        const Eigen::Matrix4f model = drawn_matrix(*r, revision, Transform3d::Identity()).matrix().cast<float>();
+        const Eigen::Matrix4f vm = view * model;
+        const Eigen::Matrix3f nm = vm.block<3, 3>(0, 0).inverse().transpose();
+        glUniformMatrix4fv(u_vm, 1, GL_FALSE, vm.data());
+        glUniformMatrix3fv(u_n, 1, GL_FALSE, nm.data());
+        glUniform4f(u_c, r->color[0], r->color[1], r->color[2], alpha);
+        glFrontFace(model.block<3, 3>(0, 0).determinant() < 0 ? GL_CW : GL_CCW);
+        glBindVertexArray(it->second.vao);
+        glDrawArrays(GL_TRIANGLES, 0, it->second.count);
+    }
+    glBindVertexArray(0);
+    glFrontFace(GL_CCW);
+    glDisable(GL_BLEND);
+    glDepthMask(GL_TRUE);
+}
+
 // GCodeViewer::render_scene after the toolpaths: the tool marker (SequentialView::Marker::render), on an IDEX/IQEX
 // printer the secondary carriages' markers where the plan puts them, and the carriages' toolhead boxes
 void Viewport::draw_tool_markers(const Eigen::Matrix4f &view, const Eigen::Matrix4f &proj)
@@ -1306,6 +1362,7 @@ bool Viewport::draw()
     bool animate = false;
     if (m_preview) {
         animate = Preview::get().render(view, proj);
+        draw_shells(view, proj);   // GCodeViewer::render: render_toolpaths, then render_shells
         draw_tool_markers(view, proj);
     }
     else {
