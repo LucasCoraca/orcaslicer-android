@@ -1640,6 +1640,8 @@ int texture_disp_mouse(int action, double px, double py);   // TextureDisp.cpp: 
 
 bool Viewport::drag_start(double px, double py)
 {
+    // GCodeViewer: nothing is editable in Preview, the drag orbits the camera (#26)
+    if (m_preview) return false;
     // GLGizmoTextureDisplacement::on_mouse: in Adjust placement the handle takes the drag and nothing paints
     if (Painter::get().active() && Painter::get().kind() == "texture") {
         const int taken = texture_disp_mouse(0, px, py);
