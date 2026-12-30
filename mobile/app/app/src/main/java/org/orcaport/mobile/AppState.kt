@@ -68,6 +68,7 @@ class AppState(ctx: Context) {
     var sliceEvent by mutableStateOf<JSONObject?>(null)
     val sliceResults = androidx.compose.runtime.mutableStateMapOf<Int, JSONObject>()
     val sliceWarnings = androidx.compose.runtime.mutableStateListOf<String>()
+    val closedWarnings = androidx.compose.runtime.mutableStateListOf<String>()   // closed by the user until the next slice
     /** NotificationType::BBLMixedFilamentBroken: a mixed filament's components are invalid or of different types */
     var mixedBroken by mutableStateOf<String?>(null)
     /** the texture import's clustering progress (texture_import_progress), null when not computing */
@@ -615,7 +616,7 @@ class AppState(ctx: Context) {
                 appContext?.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(data.optString("url")))
                     .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
             }
-            "slice_started" -> { sliceWarnings.clear(); sliceResults.remove(data.optInt("plate")); slicing = true }   // an automatic re-slice
+            "slice_started" -> { sliceWarnings.clear(); closedWarnings.clear(); sliceResults.remove(data.optInt("plate")); slicing = true }   // an automatic re-slice
             "preview" -> { preview = data; redraw() }
         }
     }
@@ -719,8 +720,20 @@ class AppState(ctx: Context) {
         return (name ?: u.lastPathSegment ?: "model.stl").replace('/', '_')
     }
 
+    /** PartPlate::check_outside: an object of the plate is partly outside it (the engine refuses to slice it) */
+    fun plateOutside(plate: Int = project.optInt("current_plate")) =
+        project.optJSONArray("plates")?.optJSONObject(plate)?.optBoolean("outside") == true
+
+    /** the Slice button: desktop disables it while the plate has an object over its boundary, so the app stays in Prepare (#27) */
+    fun sliceAndPreview(all: Boolean = false) {
+        val plate = project.optInt("current_plate")
+        if (!all && plateOutside(plate)) { tab = MainTab.Prepare; return }
+        slice(if (all) -1 else plate)
+        tab = MainTab.Preview
+    }
+
     fun slice(plate: Int = project.optInt("current_plate")) = scope.launch {
-        sliceWarnings.clear()
+        sliceWarnings.clear(); closedWarnings.clear()
         sliceResults.remove(plate)
         slicing = true
         try {

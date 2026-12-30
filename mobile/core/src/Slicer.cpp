@@ -84,6 +84,20 @@ void Slicer::run(std::vector<int> plates)
         try {
             {
                 std::lock_guard<std::recursive_mutex> lock(core.mutex);
+                // GLCanvas3D construct_error_string: a plate with an object partly outside it is not sliced (#27)
+                if (plate < int(p.plates.size()) && !p.plates[plate].outside.empty()) {
+                    std::string text = _u8L("Following objects are laid over the boundary of plate or exceeds the height limit:\n");
+                    std::set<int> objs;
+                    for (auto &oi : p.plates[plate].outside) objs.insert(oi.first);
+                    for (int oi : objs)
+                        if (oi < int(p.model().objects.size())) text += p.model().objects[oi]->name + "\n";
+                    text += _u8L("Please solve the problem by moving it totally on or off the plate, and confirming that the height is within the build volume.\n");
+                    ev["state"] = "error";
+                    ev["boundary"] = true;   // the app drops it once the plate is fixed
+                    ev["text"] = text;
+                    Host::event("slice", ev);
+                    continue;
+                }
                 if (!ps->print) ps->print = std::make_unique<Print>();
                 Print &print = *ps->print;
                 Model &model = p.model();

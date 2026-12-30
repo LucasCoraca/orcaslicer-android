@@ -53,7 +53,7 @@ fun AppState.runSpeedDial(key: String, param: String) {
     fun view(name: String) { Native.vpView(name); Native.vpZoomTo("plate"); redraw() }
     val base = project.optString("project").ifEmpty { "Untitled" }
     when {
-        key == "slice_and_preview" -> { slice(); tab = MainTab.Preview }
+        key == "slice_and_preview" -> sliceAndPreview()
         key == "go_to_layer" -> {
             tab = MainTab.Preview
             // go_to_layer: the top of the layer range at a percentage

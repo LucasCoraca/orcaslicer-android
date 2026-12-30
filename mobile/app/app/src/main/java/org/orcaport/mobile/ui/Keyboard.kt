@@ -132,7 +132,7 @@ fun AppState.runShortcut(key: String, step: Int): Boolean {
         "save_project_as" -> saveProject(saveAs = true)
         "import_model" -> openImporter()
         "publish_3mf" -> publishProject()
-        "slice_plate" -> { slice(); tab = MainTab.Preview }
+        "slice_plate" -> sliceAndPreview()
         "export_sliced_file" -> if (canExport) export("project.export_sliced", jobj("plate" to plate), "$base.gcode.3mf", "Sliced file exported")
         "print_plate" -> if (canExport) sendGcode()
         "print_host_queue" -> tab = MainTab.Device
