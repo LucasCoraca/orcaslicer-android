@@ -114,7 +114,12 @@ fun LayerSlider(app: AppState, layers: JSONArray, lr: JSONArray, modifier: Modif
             .onSizeChanged { trackH = it.height.toFloat() }
             .pointerInput(n) {
                 detectTapGestures(
-                    onTap = { o -> val l = layerAt(o.y); if (oneLayer) { hi = l; active = 1 } else if (abs(l - lo) < abs(l - hi) && l < hi) { lo = l; active = 0 } else { hi = maxOf(l, lo); active = 1 }; apply() },
+                    // a tap below both handles moves the lower one, above both the upper one, else the closer one (#32)
+                    onTap = { o -> val l = layerAt(o.y)
+                        if (oneLayer) { hi = l; active = 1 }
+                        else if (l < lo || (l < hi && abs(l - lo) < abs(l - hi))) { lo = l; active = 0 }
+                        else { hi = maxOf(l, lo); active = 1 }
+                        apply() },
                     onLongPress = { o ->
                         val l = layerAt(o.y)
                         val target = if (abs(l - lo) < abs(l - hi)) lo else hi
@@ -123,7 +128,19 @@ fun LayerSlider(app: AppState, layers: JSONArray, lr: JSONArray, modifier: Modif
                     })
             }
             .pointerInput(n) {
-                detectDragGestures(onDragStart = { o -> active = if (!oneLayer && abs(o.y - yOf(lo)) < abs(o.y - yOf(hi)) && lo != hi) 0 else 1 }) { ch, _ ->
+                // handles on top of each other (closer than 20 dp): the first movement picks one, down the lower and up
+                // the upper, or the other one when that one is at its end of the track, so they can always be separated (#32)
+                var undecided = false
+                detectDragGestures(onDragStart = { o ->
+                    undecided = !oneLayer && abs(yOf(lo) - yOf(hi)) < 20.dp.toPx()
+                    active = if (!oneLayer && abs(o.y - yOf(lo)) < abs(o.y - yOf(hi)) && lo != hi) 0 else 1
+                }) { ch, drag ->
+                    if (undecided) {
+                        if (drag.y == 0f) return@detectDragGestures
+                        undecided = false
+                        val down = drag.y > 0   // screen y grows downwards: towards the lower layers
+                        active = if (down) (if (lo > 0) 0 else 1) else (if (hi < n - 1) 1 else 0)
+                    }
                     val l = layerAt(ch.position.y)
                     if (oneLayer) hi = l else if (active == 0) lo = l.coerceAtMost(hi) else hi = l.coerceAtLeast(lo)
                     apply()
