@@ -28,6 +28,8 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalConfiguration
+import kotlin.math.roundToInt
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntOffset
@@ -220,7 +222,7 @@ private fun Canvas(app: AppState, modifier: Modifier, preview: Boolean, collapse
         ViewControls(app, preview, Modifier.align(Alignment.BottomStart).padding(12.dp))
         if (!preview && !app.assembleView) ObjectInfo(app, Modifier.align(Alignment.BottomEnd).padding(start = 12.dp, end = 12.dp, top = 12.dp,
             bottom = if (isCompact()) 196.dp else 12.dp))   // a phone: above the navigator and the canvas toolbar   // the Assembly view shows its Assembly Info
-        SliceNotification(app, Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = if (preview) 60.dp else 120.dp))
+        SliceNotification(app, Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = if (preview) (if (isCompact()) 112.dp else 60.dp) else 120.dp))
         app.progress?.let { p ->
             Surface(Modifier.align(Alignment.Center), shape = RoundedCornerShape(6.dp), color = desk().panel, shadowElevation = 6.dp) {
                 Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -373,10 +375,11 @@ private fun ViewControls(app: AppState, preview: Boolean, modifier: Modifier) {
     var menu by remember { mutableStateOf(false) }
     val o = app.viewOptions
     Row(modifier, verticalAlignment = Alignment.Bottom) {
-        // the navigator cube is drawn by the engine in this corner (NAVIGATOR_SIZE); the toolbar sits right of it
+        // the navigator cube is drawn by the engine in this corner (NAVIGATOR_SIZE); the toolbar sits right of it, in a row
+        // that Preview raises above the moves slider (#33)
         if (o.optBoolean("show_3d_navigator", true)) Spacer(Modifier.size(128.dp))
         Spacer(Modifier.width(10.dp))
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.padding(bottom = if (preview) 48.dp else 0.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             SectionViewButton(app)
             Box {
                 RoundButton("canvas_menu") { menu = true }
@@ -440,6 +443,7 @@ private fun SectionViewButton(app: AppState) {
     LaunchedEffect(Unit) { app.call("section.state") { if (it is JSONObject) st = it } }
     fun send(cmd: String, args: JSONObject = JSONObject()) = app.call(cmd, args) { if (it is JSONObject) { st = it; app.redraw() } }
     val active = st.optBoolean("active")
+    val phone = LocalConfiguration.current.smallestScreenWidthDp < 600
     Box {
         Box(Modifier.size(40.dp).shadow(2.dp, CircleShape).clip(CircleShape).background(desk().panel)
             .combinedClickable(onClick = { open = !open }, onLongClick = { send("section.toggle") }), Alignment.Center) {
@@ -448,7 +452,17 @@ private fun SectionViewButton(app: AppState) {
         if (open) Popup(alignment = Alignment.BottomStart, offset = IntOffset(0, with(LocalDensity.current) { -50.dp.roundToPx() }),
             onDismissRequest = { open = false }) {
             val c = desk()
-            Row(Modifier.shadow(4.dp, RoundedCornerShape(8.dp)).clip(RoundedCornerShape(8.dp)).background(c.panel)
+            if (phone) Row(Modifier.shadow(4.dp, RoundedCornerShape(8.dp)).clip(RoundedCornerShape(8.dp)).background(c.panel)
+                .padding(horizontal = 8.dp).height(44.dp), verticalAlignment = Alignment.CenterVertically) {
+                // a phone: slider, percentage, Set viewing angle as an icon, Reset (#33)
+                var ratio by remember(st) { mutableStateOf(st.optDouble("ratio", 0.0).toFloat()) }
+                Slider(ratio, { ratio = it; send("section.set", jobj("ratio" to it.toDouble())) }, Modifier.width(132.dp), valueRange = 0f..1f)
+                Text("${(ratio * 100).roundToInt()}%", Modifier.width(40.dp), style = deskText(13), textAlign = androidx.compose.ui.text.style.TextAlign.End)
+                Box(Modifier.size(36.dp).clickable { send("section.align") }, Alignment.Center) { OrcaIcon("camera_switch", 20.dp) }
+                Box(Modifier.size(36.dp).clickable(enabled = active) { send("section.set", jobj("ratio" to 0.0)) }, Alignment.Center) {
+                    OrcaIcon("revert_btn", 20.dp, alpha = if (active) 1f else 0.35f)
+                }
+            } else Row(Modifier.shadow(4.dp, RoundedCornerShape(8.dp)).clip(RoundedCornerShape(8.dp)).background(c.panel)
                 .padding(horizontal = 12.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(tr("Section view"), style = deskText(14))
                 Spacer(Modifier.width(10.dp))
@@ -576,10 +590,21 @@ private fun SliceNotification(app: AppState, modifier: Modifier) {
                     }
                 }
             }
-        } else if (result != null && result.optString("state") == "error")
-            NotificationBox(OrcaColors.error) { Text(result.optString("text"), style = deskText(14)) }
+        } else if (app.plateOutside(plate))   // GLCanvas3D: the object clashed error, shown while the object is over the edge (#27)
+            NotificationBox(OrcaColors.error) {   // the engine's text names the objects once a slice was refused
+                Text(result?.takeIf { it.optBoolean("boundary") }?.optString("text")?.trimEnd()
+                    ?: tr("An object is laid over the boundary of plate or exceeds the height limit.\n" +
+                    "Please solve the problem by moving it totally on or off the plate, and confirming that the height is within the build volume."), style = deskText(14))
+            }
+        // a boundary error of the engine goes once nothing of the plate is over the edge any more
+        else if (result != null && result.optString("state") in setOf("error", "empty") && !result.optBoolean("boundary"))
+            NotificationBox(OrcaColors.error) { Text(result.optString("text").trimEnd(), style = deskText(14)) }
         app.mixedBroken?.let { NotificationBox(OrcaColors.error) { Text(it, style = deskText(13)) } }
-        if (!app.slicing) for (w in app.sliceWarnings) NotificationBox(OrcaColors.warning) { Text(w, style = deskText(13)) }
+        // NotificationManager: each warning has a close button; a closed one stays hidden until the next slice (#28)
+        if (!app.slicing) for (w in app.sliceWarnings) if (w !in app.closedWarnings) NotificationBox(OrcaColors.warning) {
+            Text(w, Modifier.weight(1f, fill = false), style = deskText(13))
+            Box(Modifier.padding(start = 8.dp).size(28.dp).clickable { app.closedWarnings += w }, Alignment.Center) { OrcaIcon("topbar_close", 12.dp, darkVariant = false, alpha = 0.6f) }
+        }
     }
 }
 
@@ -747,7 +772,8 @@ private fun BoxScope.PreviewOverlay(app: AppState) {
     val gcodeWindow = app.viewOptions.optBoolean("show_gcode_window")   // GUI_App::show_gcode_window
     val legend = pv.optJSONObject("legend") ?: JSONObject()
     // GCodeViewer::render_legend, at the top right left of the layer slider
-    Column(Modifier.align(Alignment.TopEnd).padding(top = 8.dp, end = 96.dp, bottom = 64.dp).fillMaxHeight().widthIn(max = 460.dp), horizontalAlignment = Alignment.End) {
+    Column(Modifier.align(Alignment.TopEnd).padding(top = 8.dp, end = 104.dp, bottom = if (compactLegend) 112.dp else 64.dp).fillMaxHeight().widthIn(max = 460.dp),
+        horizontalAlignment = Alignment.End) {
         Column(Modifier.weight(1f, fill = false).shadow(2.dp, RoundedCornerShape(8.dp)).background(c.panel.copy(alpha = 0.92f), RoundedCornerShape(8.dp)).padding(8.dp)
             .verticalScroll(rememberScrollState())) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -778,9 +804,9 @@ private fun BoxScope.PreviewOverlay(app: AppState) {
             GCodeWindow(app, pv.optLong("current_line"), ((maxHeight - 24.dp) / 16.dp).toInt().coerceIn(0, 40))
         }
     }
-    pv.optJSONObject("position")?.let { ToolPositionWindow(it, Modifier.align(Alignment.BottomCenter).padding(bottom = 56.dp)) }
+    pv.optJSONObject("position")?.let { ToolPositionWindow(it, Modifier.align(Alignment.BottomCenter).padding(bottom = if (compactLegend) 104.dp else 56.dp)) }   // a phone: above the canvas buttons
     if (n > 0 && lr != null) {
-        LayerSlider(app, layers, lr, Modifier.align(Alignment.CenterEnd).padding(end = 6.dp).fillMaxHeight(0.8f))
+        LayerSlider(app, layers, lr, Modifier.align(Alignment.TopEnd).padding(end = 6.dp, top = 12.dp, bottom = 48.dp).fillMaxHeight())   // its one layer button fits below (#33)
         val vr = pv.optJSONArray("view_range"); val fr = pv.optJSONArray("full_range")
         if (vr != null && fr != null && fr.getInt(1) > fr.getInt(0)) {
             var pos by remember(lr.getInt(1), fr.getInt(1), vr.getInt(1)) { mutableFloatStateOf(vr.getInt(1).toFloat()) }
@@ -799,14 +825,20 @@ private fun BoxScope.PreviewOverlay(app: AppState) {
 private fun LegendSections(app: AppState, sections: JSONArray) {
     val c = desk()
     val colW = 64.dp
+    // a phone: the columns share the width by weight, the eye keeps its slot and a cell wraps to two lines at most (#33)
+    val narrow = isCompact()
+    @Composable
+    fun RowScope.cell(j: Int, text: String, style: androidx.compose.ui.text.TextStyle, maxLines: Int = Int.MAX_VALUE) =
+        if (narrow) Text(text, Modifier.weight(if (j == 0) 1.6f else 1f).padding(end = 4.dp), style = style, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        else Text(text, if (j == 0) Modifier.width(130.dp) else Modifier.width(colW), style = style, maxLines = maxLines)
     for (i in 0 until sections.length()) {
         val s = sections.getJSONObject(i)
         when {
-            s.has("headers") -> Row(Modifier.padding(top = 8.dp, bottom = 2.dp)) {
+            s.has("headers") -> Row((if (narrow) Modifier.fillMaxWidth() else Modifier).padding(top = 8.dp, bottom = 2.dp)) {
                 val h = s.getJSONArray("headers")
                 Spacer(Modifier.width(20.dp))
-                for (k in 0 until h.length())
-                    Text(h.getString(k), if (k == 0) Modifier.width(130.dp) else Modifier.width(colW), style = deskText(13, FontWeight.Bold), maxLines = 1)
+                for (k in 0 until h.length()) cell(k, h.getString(k), deskText(13, FontWeight.Bold), maxLines = 1)
+                if (narrow) Spacer(Modifier.width(24.dp))
             }
             s.has("title") -> Text(s.getString("title"), Modifier.padding(top = 8.dp, bottom = 2.dp), style = deskText(13, FontWeight.Bold))
             s.has("rows") -> {
@@ -815,7 +847,7 @@ private fun LegendSections(app: AppState, sections: JSONArray) {
                     val r = rows.getJSONObject(k)
                     val toggle = r.optJSONObject("toggle")
                     val visible = if (r.isNull("visible")) true else r.optBoolean("visible")
-                    Row(Modifier.then(if (toggle != null) Modifier.clickable {
+                    Row((if (narrow) Modifier.fillMaxWidth() else Modifier).then(if (toggle != null) Modifier.clickable {
                         if (toggle.has("role")) Native.previewSet(jobj("toggle_role" to toggle.getInt("role")).toString())
                         else Native.previewSet(jobj("toggle_option" to toggle.getInt("option")).toString())
                         app.redraw()
@@ -826,9 +858,9 @@ private fun LegendSections(app: AppState, sections: JSONArray) {
                         Spacer(Modifier.width(8.dp))
                         val cols = r.getJSONArray("cols")
                         val tc = if (visible) c.text else c.textDisabled
-                        for (j in 0 until cols.length())
-                            Text(cols.getString(j), if (j == 0) Modifier.width(130.dp) else Modifier.width(colW), style = deskText(12, color = tc))
-                        if (toggle != null) OrcaIcon(if (visible) "im_visible" else "im_hidden", 16.dp)
+                        for (j in 0 until cols.length()) cell(j, cols.getString(j), deskText(12, color = tc))
+                        if (narrow) Box(Modifier.width(24.dp), Alignment.CenterEnd) { if (toggle != null) OrcaIcon(if (visible) "im_visible" else "im_hidden", 16.dp) }
+                        else if (toggle != null) OrcaIcon(if (visible) "im_visible" else "im_hidden", 16.dp)
                     }
                 }
             }
